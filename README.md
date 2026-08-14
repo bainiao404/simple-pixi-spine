@@ -193,23 +193,47 @@ spine.debug = debug;
 spine.debug = null;
 ```
 
-### 7. 预乘贴图（Premultiplied Alpha）设置
+### 7. 预乘透明度（Premultiplied Alpha）配置与管线适配指南
 
-为了解决 Spine 渲染时常见的黑边（预乘未正确匹配）或透明度异常问题，加载返回的 `spineData` 提供了一个通用的 `.setPremultiplied(isP?: boolean)` 配置方法：
+Spine 导出纹理通常采用**预乘透明度（Premultiplied Alpha, PMA）**以确保半透明像素在插槽混合时正确插值。为了适配不同来源贴图的 Alpha 编码格式，加载返回的 `spineData` 提供了统一的 `.setPremultiplied(isP?: number | boolean)` 配置接口，用于动态调节底层纹理源（`TextureSource`）的 `alphaMode` 与 GPU 混合管线：
 
 ```javascript
 const spineData = await SimplePixiSpine.load("assets/character.skel");
 
-// 方式 A：自动识别检测（推荐）
-// 库会通过采样首张纹理首像素的 RGBA 分量，自动检测贴图是否为预乘纹理并应用对应的 alphaMode
-spineData.setPremultiplied();
+// 模式 3 / 无参：自动检测模式 (Auto Detect - 推荐)
+// 运行时通过采样首张纹理非透明像素的通道分量，自动判断是否符合 PMA 约束 (R, G, B <= A)，自适应切换至模式 2 或模式 1
+spineData.setPremultiplied(); // 等价于 spineData.setPremultiplied(3);
 
-// 方式 B：强行开启预乘贴图设置 (Premultiplied Alpha)
-spineData.setPremultiplied(true);
+// 模式 2 / true：强制预乘透明度 (Premultiplied Alpha)
+// 声明纹理在导出时已预乘 Alpha (C_pma = C_raw * A)。渲染管线将使用 (ONE, ONE_MINUS_SRC_ALPHA) 混合方程，且上传 GPU 时不重复预乘
+spineData.setPremultiplied(2); // 等价于 spineData.setPremultiplied(true);
 
-// 方式 C：强行关闭预乘贴图设置，采用直出贴图 (Straight Alpha)
-spineData.setPremultiplied(false);
+// 模式 1：上传时预乘 (Premultiply on Upload)
+// 声明纹理为直色透明度 (Straight Alpha)，指示 WebGL 纹理上传管线在 texImage2D 阶段自动将 RGB 分量乘以 Alpha
+spineData.setPremultiplied(1);
+
+// 模式 0 / false：直色透明度 (Straight Alpha)
+// 声明纹理为非预乘格式，渲染管线采用标准 (SRC_ALPHA, ONE_MINUS_SRC_ALPHA) 混合方程
+spineData.setPremultiplied(0); // 等价于 spineData.setPremultiplied(false);
 ```
+
+> [!WARNING]
+> **⚠️ PixiJS v8 浏览器环境下的二次预乘（Double Premultiplication）问题**
+> 
+> 在 **PixiJS v8** 运行于浏览器环境时，`PIXI.Assets.load` 默认采用原生 `window.createImageBitmap()` 接口进行图像异步解码。遵循 W3C 规范实现的大多数现代浏览器解码器在解析 PNG 时，**默认会对颜色通道自动应用一次透明度预乘**。
+> 
+> 若输入的 Spine 贴图本身已经是 PMA 格式（即文件内部存储的数值已满足 $C_{pma} = C_{raw} \times A$），经由浏览器的 `createImageBitmap` 阶段处理后将发生**二次预乘（Double PMA）**，使得半透明区域的颜色分量产生非线性的二次衰减（$C_{double} = C_{raw} \times A^2$），在渲染画面上表现为**面部差分阴影、半透发丝、渐变光效严重暗化或呈现死黑斑块**。
+> 
+> **解决方案**：在初始化 PixiJS 实例或加载 Spine 资产前，显式配置资源加载器偏好，禁用 `createImageBitmap` 并回退至 `HTMLImageElement` (`new Image()`) 解码管线，保留源图像文件精确的通道数值：
+> 
+> ```javascript
+> import * as PIXI from "pixi.js";
+> 
+> // 显式禁用 ImageBitmap 解码，确保 Spine PMA 纹理通道数值无损传递至 WebGL/WebGPU 管线
+> PIXI.Assets.setPreferences({
+>     preferCreateImageBitmap: false,
+> });
+> ```
 
 ---
 
