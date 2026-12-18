@@ -1,6 +1,6 @@
 /*!
  * simple-pixi-spine - v4.0.4
- * Compiled Thu, 13 Aug 2026 23:15:49 UTC
+ * Compiled Thu, 17 Dec 2026 23:43:10 UTC
  *
  * Integrated spine-pixi runtime with SimplePixiSpine wrapper.
  * All rights reserved.
@@ -1614,42 +1614,47 @@ var SpineBase = class extends Container {
     const drawOrder = this.skeleton.drawOrder;
     let clippingAttachment = null;
     let clippingContainer = null;
+    let childIndex = 0;
+    let clipIndex = 0;
     for (let i = 0, n = drawOrder.length; i < n; i++) {
       const slot = slots[drawOrder[i].data.index];
       const slotContainer = this.slotContainers[drawOrder[i].data.index];
-      if (!clippingContainer) {
-        if (slotContainer.parent !== null && slotContainer.parent !== this) {
-          slotContainer.parent.removeChild(slotContainer);
-          slotContainer.parent = this;
-        }
-      }
       if (slot.currentGraphics && slot.getAttachment()) {
         clippingContainer = slot.clippingContainer;
         clippingAttachment = slot.getAttachment();
-        clippingContainer.children.length = 0;
-        this.children[i] = slotContainer;
+        clipIndex = 0;
         if (clippingAttachment.endSlot === slot.data) {
           clippingAttachment.endSlot = null;
         }
+        this.moveChildTo(slotContainer, this, childIndex++);
       } else if (clippingContainer) {
-        let c = this.tempClipContainers[i];
-        if (!c) {
-          c = this.tempClipContainers[i] = this.newContainer();
-          c.visible = false;
-        }
-        this.children[i] = c;
-        slotContainer.parent = null;
-        clippingContainer.addChild(slotContainer);
+        this.moveChildTo(slotContainer, clippingContainer, clipIndex++);
         if (clippingAttachment.endSlot == slot.data) {
           clippingContainer.renderable = true;
           clippingContainer = null;
           clippingAttachment = null;
         }
       } else {
-        this.children[i] = slotContainer;
+        this.moveChildTo(slotContainer, this, childIndex++);
       }
     }
     this._debug?.renderDebug(this);
+  }
+  /**
+   * Places `child` under `parent` at `index` using the pixi API so that render group
+   * bookkeeping (parentRenderGroup, onRender lists, instruction order) stays in sync.
+   * @private
+   */
+  moveChildTo(child, parent, index) {
+    if (parent.children[index] === child)
+      return;
+    if (child.parent === parent) {
+      const renderGroup = parent.renderGroup || parent.parentRenderGroup;
+      if (renderGroup) {
+        renderGroup.structureDidChange = true;
+      }
+    }
+    parent.addChildAt(child, index);
   }
   setSpriteRegion(attachment, sprite, region) {
     if (sprite.attachment === attachment && sprite.region === region) {

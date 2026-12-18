@@ -90,6 +90,12 @@ export declare abstract class SpineBase<Skeleton extends ISkeleton, SkeletonData
      * @param dt {number} Delta time. Time by which the animation should be updated
      */
     update(dt: number): void;
+    /**
+     * Places `child` under `parent` at `index` using the pixi API so that render group
+     * bookkeeping (parentRenderGroup, onRender lists, instruction order) stays in sync.
+     * @private
+     */
+    private moveChildTo;
     private setSpriteRegion;
     private setMeshRegion;
     /**

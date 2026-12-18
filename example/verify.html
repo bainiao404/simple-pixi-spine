@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spine Pixi v8 裁剪修复核验 · ex_1020005</title>
+<style>
+    :root {
+        --bg: #0b1020;
+        --panel: #111827;
+        --panel-2: #0f172a;
+        --line: #1f2937;
+        --text: #e5e7eb;
+        --muted: #94a3b8;
+        --ok: #34d399;
+        --err: #f87171;
+        --warn: #fbbf24;
+        --accent: #60a5fa;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+        background: radial-gradient(1200px 600px at 20% 0%, #172554 0%, var(--bg) 55%);
+        color: var(--text);
+        font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    #layout {
+        display: flex;
+        gap: 16px;
+        align-items: stretch;
+        padding: 16px;
+        min-height: 100%;
+        max-width: 1440px;
+        margin: 0 auto;
+    }
+    .stage-card {
+        position: relative;
+        flex: 1 1 680px;
+        min-width: 320px;
+        background:
+            linear-gradient(0deg, rgba(96,165,250,.06) 1px, transparent 1px) 0 0 / 100% 48px,
+            linear-gradient(90deg, rgba(96,165,250,.06) 1px, transparent 1px) 0 0 / 48px 100%,
+            #070b14;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+    }
+    .stage-card .titlebar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+        color: var(--muted);
+        background: rgba(17, 24, 39, .55);
+    }
+    .stage-card .titlebar strong { color: var(--text); font-weight: 600; }
+    .badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 12px;
+        border: 1px solid var(--line);
+        background: #0b1222;
+        color: var(--muted);
+        white-space: nowrap;
+    }
+    .badge.ok { color: var(--ok); border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.08); }
+    .badge.err { color: var(--err); border-color: rgba(248,113,113,.35); background: rgba(248,113,113,.08); }
+    #canvas {
+        width: 100%;
+        height: auto;
+        max-height: calc(100vh - 60px);
+        object-fit: contain;
+        display: block;
+        background: transparent;
+    }
+    #errorBanner {
+        position: absolute;
+        inset: 42px 0 auto 0;
+        margin: 0 auto;
+        max-width: 92%;
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: rgba(127, 29, 29, .92);
+        border: 1px solid rgba(248,113,113,.6);
+        color: #fee2e2;
+        font-size: 13px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        word-break: break-word;
+        box-shadow: 0 12px 30px rgba(0,0,0,.4);
+    }
+    #errorBanner[hidden] { display: none; }
+    .panel {
+        flex: 0 0 380px;
+        max-width: 420px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 300px;
+    }
+    .card {
+        background: linear-gradient(180deg, rgba(17,24,39,.96), rgba(15,23,42,.96));
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 14px;
+    }
+    h1 { font-size: 17px; margin: 0 0 4px; font-weight: 650; letter-spacing: .2px; }
+    h1 small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 4px; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .row + .row { margin-top: 10px; }
+    select, button {
+        font: inherit;
+        color: var(--text);
+        background: #0b1222;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 7px 10px;
+        outline: none;
+    }
+    select:focus, button:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(96,165,250,.18); }
+    button { cursor: pointer; transition: background .15s, border-color .15s, opacity .15s; }
+    button:hover:not(:disabled) { background: #172033; border-color: #475569; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.primary { background: #1d4ed8; border-color: #2563eb; }
+    button.primary:hover:not(:disabled) { background: #2563eb; }
+    button.wide { width: 100%; }
+    button.ghost { background: transparent; border-color: #334155; }
+    label.check {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+        font-size: 13px;
+        color: var(--muted);
+        cursor: pointer;
+        line-height: 1.45;
+    }
+    label.check input { margin-top: 3px; accent-color: var(--accent); }
+    .stats {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 12px;
+    }
+    .stat {
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 8px 10px;
+        min-height: 56px;
+    }
+    .stat .k { font-size: 11px; color: var(--muted); letter-spacing: .4px; text-transform: uppercase; }
+    .stat .v { font-size: 15px; margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; word-break: break-all; }
+    .stat .v.ok { color: var(--ok); }
+    .stat .v.err { color: var(--err); }
+    .stat .v.warn { color: var(--warn); }
+    #results { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+    .res {
+        font-size: 13px;
+        padding: 7px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--panel-2);
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .res.ok { border-color: rgba(52,211,153,.35); color: #bbf7d0; background: rgba(52,211,153,.06); }
+    .res.err { border-color: rgba(248,113,113,.4); color: #fecaca; background: rgba(248,113,113,.06); }
+    .log-card { flex: 1 1 auto; min-height: 200px; display: flex; flex-direction: column; }
+    .log-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .log-head span { font-size: 12px; color: var(--muted); }
+    #log {
+        flex: 1 1 auto;
+        min-height: 140px;
+        max-height: 42vh;
+        overflow: auto;
+        background: #070b14;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 8px 10px;
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.55;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+    #log .line { color: var(--muted); }
+    #log .line.ok { color: var(--ok); }
+    #log .line.err { color: var(--err); }
+    #log .line.hl { color: var(--accent); }
+    #log .line.warn { color: var(--warn); }
+    .hint {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.6;
+        margin: 8px 0 0;
+        padding-top: 8px;
+        border-top: 1px dashed var(--line);
+    }
+    .hint code {
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        color: #cbd5e1;
+        background: #0b1222;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 0 4px;
+    }
+    @media (max-width: 1080px) {
+        #layout { flex-direction: column; }
+        .panel { flex: none; max-width: none; }
+        #canvas { max-height: 56vh; }
+    }
+</style>
+</head>
+<body>
+<div id="layout">
+    <section class="stage-card">
+        <div class="titlebar">
+            <span><strong>ex_1020005</strong> · Spine 4.0.37 · 修复后构建</span>
+            <span class="row" style="gap:6px">
+                <span class="badge" id="buildBadge">检查构建…</span>
+                <span class="badge" id="stateBadge">初始化中</span>
+            </span>
+        </div>
+        <canvas id="canvas" width="900" height="640"></canvas>
+        <div id="errorBanner" hidden></div>
+    </section>
+
+    <aside class="panel">
+        <div class="card">
+            <h1>Spine Pixi v8 裁剪修复核验
+                <small>cut_2 的 mask_1 在 1.2667s 关闭。修复前：此处抛 <code>structureDidChange</code> 异常并卡死；修复后应完整播完。</small>
+            </h1>
+            <div class="row">
+                <select id="anim" style="flex:1 1 130px"></select>
+                <button id="play" class="primary" disabled>播放</button>
+                <button id="stop" class="ghost" disabled>停止</button>
+            </div>
+            <div class="row">
+                <label class="check"><input type="checkbox" id="loop"> 循环播放</label>
+                <label class="check" style="margin-left:auto"><input type="checkbox" id="perturb" checked> 每帧更新外层容器</label>
+            </div>
+            <div class="row">
+                <button id="verify" class="wide" disabled>一键核验全部 6 个 cut（约 11 秒）</button>
+            </div>
+            <div class="stats">
+                <div class="stat"><div class="k">动画时间</div><div class="v" id="statTime">–</div></div>
+                <div class="stat"><div class="k">脱管节点 parentRenderGroup=null</div><div class="v ok" id="statOrphans">–</div></div>
+                <div class="stat"><div class="k">渲染异常</div><div class="v ok" id="statErrors">0</div></div>
+                <div class="stat"><div class="k">FPS</div><div class="v" id="statFps">–</div></div>
+            </div>
+            <div id="results"></div>
+            <p class="hint">
+                <b>触发条件</b>：旧版在 mask 关闭时用 <code>parent = this</code> / <code>children[i] = …</code> 静默搬节点，
+                子树脱离 render group；此后任意祖先容器更新（transform / alpha / tint）都会让渲染器递归进损坏子树。
+                本页的“每帧更新外层容器”就是在模拟这一点。
+            </p>
+        </div>
+
+        <div class="card log-card">
+            <div class="log-head">
+                <strong style="font-size:13px">核验日志</strong>
+                <span id="assetInfo">资源未加载</span>
+            </div>
+            <div id="log"></div>
+        </div>
+    </aside>
+</div>
+
+<!-- 需要 HTTP 打开（XHR 读取 skel/atlas） -->
+<script src="./pixi.min.js"></script>
+<script src="../dist/simple-pixi-spine.js"></script>
+<script>
+(() => {
+    'use strict';
+
+    const WIDTH = 900;
+    const HEIGHT = 640;
+    const ANIMS = ['cut_1', 'cut_2', 'cut_3', 'cut_4', 'cut_5', 'cut_6'];
+    const ASSET_BASES = ['../../cache/', '../cache/', './cache/'];
+
+    const $ = (id) => document.getElementById(id);
+    const canvas = $('canvas');
+    const animSel = $('anim');
+    const playBtn = $('play');
+    const stopBtn = $('stop');
+    const verifyBtn = $('verify');
+    const loopBox = $('loop');
+    const perturbBox = $('perturb');
+    const logEl = $('log');
+    const resultsEl = $('results');
+    const errorBanner = $('errorBanner');
+    const buildBadge = $('buildBadge');
+    const stateBadge = $('stateBadge');
+    const assetInfo = $('assetInfo');
+
+    const statTime = $('statTime');
+    const statOrphans = $('statOrphans');
+    const statErrors = $('statErrors');
+    const statFps = $('statFps');
+
+    const appState = {
+        app: null,
+        world: null,
+        spine: null,
+        loaded: null,
+        running: false,
+        crashing: false,
+        pendingResolve: null,
+        verifyMode: false,
+        current: null,
+        frame: 0,
+        lastNow: 0,
+        fps: 60,
+        liveOrphans: 0,
+        errorCount: 0,
+    };
+
+    function log(message, cls = '') {
+        const line = document.createElement('div');
+        line.className = 'line ' + cls;
+        line.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+        logEl.appendChild(line);
+        while (logEl.children.length > 400) logEl.removeChild(logEl.firstChild);
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function setBanner(message) {
+        if (!message) {
+            errorBanner.hidden = true;
+            errorBanner.textContent = '';
+            return;
+        }
+        errorBanner.hidden = false;
+        errorBanner.textContent = message;
+    }
+
+    function setBadge(el, text, state = '') {
+        el.textContent = text;
+        el.className = 'badge' + (state ? ' ' + state : '');
+    }
+
+    function countOrphans() {
+        const spine = appState.spine;
+        if (!spine) return 0;
+        let count = 0;
+        const stack = [spine];
+        while (stack.length) {
+            const node = stack.pop();
+            const children = node.children;
+            for (let i = 0; i < children.length; i++) {
+                const child = children[i];
+                if (child.parent && !child.parentRenderGroup) count++;
+                stack.push(child);
+            }
+        }
+        return count;
+    }
+
+    function fitSpine(spine) {
+        let bounds = spine.getLocalBounds();
+        if (!bounds || !isFinite(bounds.width) || !isFinite(bounds.height) || bounds.width <= 0 || bounds.height <= 0) {
+            bounds = { x: -300, y: -900, width: 600, height: 900 };
+        }
+        const scale = Math.min((WIDTH * 0.86) / bounds.width, (HEIGHT * 0.88) / bounds.height);
+        const safeScale = Number.isFinite(scale) && scale > 0 ? Math.min(scale, 1) : 0.2;
+        spine.scale.set(safeScale);
+        spine.position.set(
+            WIDTH / 2 - (bounds.x + bounds.width / 2) * safeScale,
+            HEIGHT * 0.95 - (bounds.y + bounds.height) * safeScale
+        );
+        return { bounds, scale: safeScale };
+    }
+
+    function setControlsDisabled(disabled, busy = false) {
+        playBtn.disabled = disabled || busy;
+        stopBtn.disabled = disabled || !appState.running;
+        animSel.disabled = disabled || busy;
+        verifyBtn.disabled = disabled || busy || appState.crashing;
+    }
+
+    function updateHud() {
+        const current = appState.current;
+        if (current && current.track) {
+            const duration = current.track.animationEnd || 0;
+            statTime.textContent = `${(current.time || 0).toFixed(3)} / ${duration.toFixed(3)}s`;
+        } else {
+            statTime.textContent = '–';
+        }
+
+        const orphans = appState.running ? (current ? current.orphans : 0) : appState.liveOrphans;
+        statOrphans.textContent = String(orphans);
+        statOrphans.className = 'v ' + (orphans === 0 ? 'ok' : 'err');
+
+        statErrors.textContent = String(appState.errorCount);
+        statErrors.className = 'v ' + (appState.errorCount === 0 ? 'ok' : 'err');
+
+        statFps.textContent = appState.fps.toFixed(0);
+    }
+
+    function finishRun(ok, detail) {
+        if (!appState.running) return;
+        appState.running = false;
+        const current = appState.current;
+        if (current && current.track) {
+            const duration = current.track.animationEnd || 0;
+            if (ok) {
+                log(`✓ ${current.name} 完整播放 ${duration.toFixed(3)}s，脱管节点峰值 ${current.maxOrphans}`, 'ok');
+            } else {
+                log(`✗ ${current.name} 在 t=${(current.time || 0).toFixed(3)}s 中断：${detail || '未知原因'}`, 'err');
+                if (appState.verifyMode) {
+                    setBanner(`核验失败：${current.name} 在 t=${(current.time || 0).toFixed(3)}s（时长 ${duration.toFixed(3)}s）\n${detail || ''}`);
+                }
+            }
+        }
+        setBadge(stateBadge, ok ? '完成' : '异常', ok ? 'ok' : 'err');
+        if (appState.pendingResolve) {
+            const resolve = appState.pendingResolve;
+            appState.pendingResolve = null;
+            resolve({
+                ok,
+                name: current && current.name,
+                time: current && current.time,
+                duration: current && current.track ? current.track.animationEnd : 0,
+                maxOrphans: current ? current.maxOrphans : 0,
+                error: ok ? null : detail,
+            });
+        }
+    }
+
+    function abortRun(byUser = true) {
+        if (!appState.running) return;
+        appState.running = false;
+        const current = appState.current;
+        log(`■ 已停止 ${current && current.name ? current.name : ''}`, 'warn');
+        setBadge(stateBadge, '已停止');
+        if (appState.pendingResolve) {
+            const resolve = appState.pendingResolve;
+            appState.pendingResolve = null;
+            resolve({
+                ok: false,
+                aborted: true,
+                byUser,
+                name: current && current.name,
+                time: current && current.time,
+                duration: current && current.track ? current.track.animationEnd : 0,
+                maxOrphans: current ? current.maxOrphans : 0,
+                error: byUser ? '用户中止' : '中止',
+            });
+        }
+    }
+
+    function startAnimation(name, loop) {
+        const spine = appState.spine;
+        if (!spine) return;
+        appState.crashing = false;
+        setBanner('');
+        const track = spine.state.setAnimation(0, name, loop);
+        appState.current = {
+            name,
+            track,
+            time: 0,
+            orphans: 0,
+            maxOrphans: 0,
+            startedAt: performance.now(),
+        };
+        appState.running = true;
+        setBadge(stateBadge, '播放中', '');
+        setControlsDisabled(false, appState.verifyMode);
+        log(`▶ ${name}（时长 ${track.animationEnd.toFixed(3)}s${loop ? '，循环' : ''}）`);
+    }
+
+    function runToCompletion(name) {
+        return new Promise((resolve) => {
+            appState.pendingResolve = resolve;
+            startAnimation(name, false);
+        });
+    }
+
+    function renderResults(results) {
+        resultsEl.textContent = '';
+        for (const result of results) {
+            const row = document.createElement('div');
+            row.className = 'res ' + (result.ok ? 'ok' : 'err');
+            if (result.ok) {
+                row.textContent = `✓ ${result.name}  完整播放 ${Number(result.duration || 0).toFixed(3)}s  脱管峰值 ${result.maxOrphans}`;
+            } else {
+                row.textContent = `✗ ${result.name}  t=${Number(result.time || 0).toFixed(3)}s  ${result.error || (result.aborted ? '已中止' : '失败')}`;
+            }
+            resultsEl.appendChild(row);
+        }
+    }
+
+    async function verifyAll() {
+        if (!appState.spine || appState.running || appState.verifyMode) return;
+        if (appState.crashing) {
+            log('页面已处于异常状态，请刷新后重试。', 'err');
+            return;
+        }
+
+        appState.verifyMode = true;
+        perturbBox.checked = true;
+        resultsEl.textContent = '';
+        setControlsDisabled(true, true);
+        log('===== 自动核验开始（强制开启“每帧更新外层容器”）=====', 'hl');
+        log(`检查项：依次完整播放 ${ANIMS.join('、')}，要求无渲染异常且脱管节点始终为 0`, '');
+
+        const results = [];
+        for (const name of ANIMS) {
+            if (appState.crashing) {
+                results.push({ name, ok: false, error: '页面异常，核验提前结束' });
+                break;
+            }
+            const result = await runToCompletion(name);
+            results.push(result);
+            renderResults(results);
+            if (!result.ok) break;
+        }
+
+        const allOk = results.length === ANIMS.length && results.every((result) => result.ok);
+        log(allOk ? '===== 核验通过：全部 cut 完整播放，无脱管节点 =====' : '===== 核验失败 =====', allOk ? 'ok' : 'err');
+        if (allOk) {
+            setBadge(stateBadge, '核验通过', 'ok');
+            setBanner('');
+        }
+        appState.verifyMode = false;
+        appState.running = false;
+        setControlsDisabled(false, false);
+        stopBtn.disabled = true;
+        updateHud();
+    }
+
+    function tick(now) {
+        requestAnimationFrame(tick);
+        if (!appState.spine) return;
+
+        const rawDelta = appState.lastNow ? (now - appState.lastNow) / 1000 : 1 / 60;
+        appState.lastNow = now;
+        const dt = Math.min(Math.max(rawDelta, 1 / 240), 1 / 20);
+        if (rawDelta > 0) appState.fps = appState.fps * 0.9 + (1 / rawDelta) * 0.1;
+        appState.frame++;
+
+        if (appState.running && appState.current && appState.current.track) {
+            const current = appState.current;
+            appState.spine.update(dt);
+            current.time = current.track.trackTime;
+            current.orphans = countOrphans();
+            if (current.orphans > current.maxOrphans) {
+                current.maxOrphans = current.orphans;
+                if (current.orphans > 0) {
+                    log(`⚠ 检测到 ${current.orphans} 个脱管节点（parentRenderGroup=null）`, 'err');
+                }
+            }
+            const duration = current.track.animationEnd || 0;
+            if (!current.track.loop && current.time >= duration) {
+                finishRun(true);
+            }
+        } else {
+            // 空闲时也持续刷新一次诊断值，方便肉眼观察
+            if (appState.frame % 15 === 0) appState.liveOrphans = countOrphans();
+        }
+
+        if (perturbBox.checked && appState.world) {
+            // 每次改变父容器 alpha 都会触发 _onUpdate，令渲染器完整递归其子树。
+            // 修复前，正是这一步让损坏的子树在 mask 关闭后立即抛异常。
+            appState.world.alpha = (appState.frame % 2) ? 0.999999 : 1;
+        }
+
+        if (!appState.crashing) {
+            try {
+                appState.app.renderer.render(appState.app.stage);
+            } catch (error) {
+                appState.crashing = true;
+                appState.errorCount++;
+                const message = error && error.message ? error.message : String(error);
+                log(`渲染异常：${message}`, 'err');
+                if (error && error.stack) log(String(error.stack).split('\n').slice(0, 5).join('\n'), 'err');
+                setBanner(
+                    `渲染异常：${message}\n\n这与修复前 cut_2 在 1.2667s 关闭 mask 时的表现一致。\n` +
+                    `请刷新页面后重试；若仍出现，说明当前加载的不是修复后的 dist。`
+                );
+                if (appState.running) finishRun(false, message);
+            }
+        }
+
+        updateHud();
+    }
+
+    async function loadSpineData() {
+        let lastError = null;
+        for (const base of ASSET_BASES) {
+            const path = base + 'ex_1020005.skel';
+            try {
+                log(`尝试加载 ${path} ...`);
+                const loaded = await SimplePixiSpine.load(path);
+                assetInfo.textContent = `已加载 ${path}`;
+                return loaded;
+            } catch (error) {
+                lastError = error;
+                log(`加载失败：${path}（${error && error.message ? error.message : error}）`, 'warn');
+            }
+        }
+        throw lastError || new Error('资源加载失败');
+    }
+
+    async function checkBuild() {
+        try {
+            let version = null;
+            try {
+                const pkg = await (await fetch('../package.json', { cache: 'no-store' })).json();
+                version = pkg.version || null;
+            } catch (error) {
+                // package.json 不可读时退回 dist 横幅版本
+            }
+            const response = await fetch('../dist/simple-pixi-spine.js', { cache: 'no-store' });
+            const text = await response.text();
+            const match = text.match(/simple-pixi-spine\s*-\s*v([^\s*]+)/);
+            const hasFix = text.includes('moveChildTo');
+            const label = version || (match ? 'dist v' + match[1] : 'dist');
+            setBadge(buildBadge, `${label} · ${hasFix ? '修复代码已包含' : '未包含修复！'}`, hasFix ? 'ok' : 'err');
+            return hasFix;
+        } catch (error) {
+            setBadge(buildBadge, '构建信息不可用', 'err');
+            log(`无法读取 dist 构建信息：${error.message}`, 'warn');
+            return false;
+        }
+    }
+
+    async function boot() {
+        try {
+            if (!window.PIXI || !window.SimplePixiSpine) {
+                throw new Error('未找到 PIXI 或 SimplePixiSpine 脚本，请检查页面是否通过 HTTP 打开。');
+            }
+
+            const buildOk = await checkBuild();
+            if (!buildOk) {
+                log('⚠ 当前 dist 看起来不包含本次修复，请先构建或强制刷新缓存。', 'err');
+            }
+
+            SimplePixiSpine.registerPIXI(window.PIXI);
+            const app = new PIXI.Application();
+            await app.init({
+                canvas,
+                width: WIDTH,
+                height: HEIGHT,
+                backgroundAlpha: 0,
+                antialias: true,
+                autoStart: false,
+            });
+            appState.app = app;
+
+            const loaded = await loadSpineData();
+            appState.loaded = loaded;
+
+            const version = (loaded && loaded.spine && loaded.spine.version)
+                || (loaded && loaded.info && loaded.info.version)
+                || 'unknown';
+            log(`资源就绪：Spine ${version}`, 'ok');
+
+            const world = new PIXI.Container();
+            app.stage.addChild(world);
+            appState.world = world;
+
+            const spine = SimplePixiSpine.spine(loaded).spine;
+            spine.autoUpdate = false;
+            world.addChild(spine);
+            appState.spine = spine;
+
+            // 先生成一帧，让 slot sprite 就位后再计算包围盒
+            spine.update(0);
+            const fit = fitSpine(spine);
+            log(`视图自适应：scale=${fit.scale.toFixed(3)}，bounds=${Math.round(fit.bounds.width)}×${Math.round(fit.bounds.height)}`);
+
+            for (const name of ANIMS) {
+                const option = document.createElement('option');
+                option.value = name;
+                option.textContent = name;
+                animSel.appendChild(option);
+            }
+            animSel.value = 'cut_2';
+
+            setControlsDisabled(false, false);
+            setBadge(stateBadge, '就绪', 'ok');
+
+            playBtn.onclick = () => {
+                if (appState.running) abortRun(true);
+                startAnimation(animSel.value, loopBox.checked);
+            };
+            stopBtn.onclick = () => abortRun(true);
+            verifyBtn.onclick = () => verifyAll();
+            animSel.onchange = () => {
+                if (!appState.running) {
+                    log(`已选择 ${animSel.value}，点击“播放”开始。`);
+                }
+            };
+
+            appState.lastNow = performance.now();
+            requestAnimationFrame(tick);
+        } catch (error) {
+            console.error(error);
+            setBanner(`初始化失败：${error && error.message ? error.message : error}\n\n请确认通过 HTTP 服务打开本页，例如：\ncd D:/BainiaoGit/simple-pixi-spine && python -m http.server 8000\n然后访问 /pixi8/example/verify.html`);
+            log(`初始化失败：${error && error.stack ? error.stack : error}`, 'err');
+            setBadge(stateBadge, '初始化失败', 'err');
+        }
+    }
+
+    boot();
+})();
+</script>
+</body>
+</html>

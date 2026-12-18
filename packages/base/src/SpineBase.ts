@@ -434,56 +434,67 @@ export abstract class SpineBase<
         }
 
         // == this is clipping implementation ===
-        // TODO: remove parent hacks when pixi masks allow it
+        // Move slots between this container and their clipping container through the
+        // public pixi API only. Writing `children`/`parent` directly desyncs pixi v8
+        // render groups (the subtree keeps a null parentRenderGroup) and makes the
+        // renderer throw in updateRenderGroupTransforms.
         const drawOrder = this.skeleton.drawOrder;
         let clippingAttachment: IClippingAttachment = null;
         let clippingContainer: Container = null;
+        // Index among this container's direct children. Slots that are clipped are
+        // children of slot.clippingContainer, so they do not advance this index.
+        let childIndex = 0;
+        // Index among the active clipping container's children (draw order inside the clip).
+        let clipIndex = 0;
 
         for (let i = 0, n = drawOrder.length; i < n; i++) {
             const slot = slots[drawOrder[i].data.index];
             const slotContainer = this.slotContainers[drawOrder[i].data.index];
 
-            if (!clippingContainer) {
-                // Adding null check as it is possible for slotContainer.parent to be null in the event of a spine being disposed off in its loop callback
-                if (slotContainer.parent !== null && slotContainer.parent !== this) {
-                    slotContainer.parent.removeChild(slotContainer);
-                    // silend add hack
-                    (slotContainer as any).parent = this;
-                }
-            }
             if (slot.currentGraphics && slot.getAttachment()) {
                 clippingContainer = slot.clippingContainer;
                 clippingAttachment = slot.getAttachment() as IClippingAttachment;
-                clippingContainer.children.length = 0;
-                this.children[i] = slotContainer;
+                clipIndex = 0;
 
                 if (clippingAttachment.endSlot === slot.data) {
                     clippingAttachment.endSlot = null;
                 }
+                this.moveChildTo(slotContainer, this, childIndex++);
             } else if (clippingContainer) {
-                let c = this.tempClipContainers[i];
+                this.moveChildTo(slotContainer, clippingContainer, clipIndex++);
 
-                if (!c) {
-                    c = this.tempClipContainers[i] = this.newContainer();
-                    c.visible = false;
-                }
-                this.children[i] = c;
-
-                // silent remove hack
-                (slotContainer as any).parent = null;
-                clippingContainer.addChild(slotContainer);
                 if (clippingAttachment.endSlot == slot.data) {
                     clippingContainer.renderable = true;
                     clippingContainer = null;
                     clippingAttachment = null;
                 }
             } else {
-                this.children[i] = slotContainer;
+                this.moveChildTo(slotContainer, this, childIndex++);
             }
         }
 
         // if you can debug, then debug!
         this._debug?.renderDebug(this);
+    }
+
+    /**
+     * Places `child` under `parent` at `index` using the pixi API so that render group
+     * bookkeeping (parentRenderGroup, onRender lists, instruction order) stays in sync.
+     * @private
+     */
+    private moveChildTo(child: Container, parent: Container, index: number) {
+        if (parent.children[index] === child) return;
+
+        // addChildAt already flags a render group rebuild when the child comes from a
+        // different parent; reordering inside the same parent needs the flag explicitly.
+        if (child.parent === parent) {
+            const renderGroup = parent.renderGroup || parent.parentRenderGroup;
+            if (renderGroup) {
+                renderGroup.structureDidChange = true;
+            }
+        }
+
+        parent.addChildAt(child, index);
     }
 
     private setSpriteRegion(attachment: IRegionAttachment, sprite: SpineSprite, region: TextureRegion) {
