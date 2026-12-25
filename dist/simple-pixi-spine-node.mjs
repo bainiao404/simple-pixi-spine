@@ -1,6 +1,6 @@
 /*!
  * simple-pixi-spine - v4.0.4
- * Compiled Thu, 17 Dec 2026 23:43:10 UTC
+ * Compiled Fri, 25 Dec 2026 22:43:00 UTC
  *
  * Integrated spine-pixi runtime with SimplePixiSpine wrapper.
  * All rights reserved.
@@ -1094,8 +1094,17 @@ var TextureAtlas = class {
             if (page.pma) {
               source.alphaMode = "premultiplied-alpha";
             }
-            if (!texture.valid) {
-              source.resize(page.width, page.height);
+            const pageWidth = page.width;
+            const pageHeight = page.height;
+            const textureWidth = source.resourceWidth || source.pixelWidth || source.width;
+            const textureHeight = source.resourceHeight || source.pixelHeight || source.height;
+            if (pageWidth > 0 && pageHeight > 0 && textureWidth > 0 && textureHeight > 0 && (Math.round(textureWidth) !== pageWidth || Math.round(textureHeight) !== pageHeight)) {
+              const resolution = textureWidth / pageWidth;
+              source.resize(pageWidth, pageHeight, resolution);
+              if (Math.round(source.pixelHeight) !== Math.round(textureHeight)) {
+                source.pixelHeight = textureHeight;
+              }
+              page._regionCoordsInPageSpace = true;
             }
             page.setFilters();
             if (!page.width || !page.height) {
@@ -1142,14 +1151,16 @@ var TextureAtlas = class {
             region.originalHeight = region.height;
           }
           const resolution = page.baseTexture.resolution;
-          region.x /= resolution;
-          region.y /= resolution;
-          region.width /= resolution;
-          region.height /= resolution;
-          region.originalWidth /= resolution;
-          region.originalHeight /= resolution;
-          region.offsetX /= resolution;
-          region.offsetY /= resolution;
+          if (!page._regionCoordsInPageSpace) {
+            region.x /= resolution;
+            region.y /= resolution;
+            region.width /= resolution;
+            region.height /= resolution;
+            region.originalWidth /= resolution;
+            region.originalHeight /= resolution;
+            region.offsetX /= resolution;
+            region.offsetY /= resolution;
+          }
           const swapWH = region.rotate % 4 !== 0;
           const frame = new Rectangle(region.x, region.y, swapWH ? region.height : region.width, swapWH ? region.width : region.height);
           const orig = new Rectangle(0, 0, region.originalWidth, region.originalHeight);

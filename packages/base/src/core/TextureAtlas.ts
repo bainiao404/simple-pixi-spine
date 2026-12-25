@@ -202,8 +202,35 @@ export class TextureAtlas implements Disposable {
                         if (page.pma) {
                             source.alphaMode = 'premultiplied-alpha';
                         }
-                        if (!texture.valid) {
-                            source.resize(page.width, page.height);
+                        // pixi v8 no longer has `texture.valid`, so the old
+                        // `if (!texture.valid) source.resize(page.width, page.height)` check
+                        // always ran and squeezed the bitmap to the atlas header size.
+                        // Atlas pages are sometimes exported at a different pixel size than
+                        // their logical size (e.g. a 1988 atlas stored in a 2048 image).
+                        // Keep the page size as the UV space and use `resolution` to map it
+                        // onto the real pixels, so mesh/region UVs sample the correct texels.
+                        const pageWidth = page.width;
+                        const pageHeight = page.height;
+                        const textureWidth = source.resourceWidth || source.pixelWidth || source.width;
+                        const textureHeight = source.resourceHeight || source.pixelHeight || source.height;
+                        if (pageWidth > 0 && pageHeight > 0 && textureWidth > 0 && textureHeight > 0 &&
+                            (Math.round(textureWidth) !== pageWidth || Math.round(textureHeight) !== pageHeight)) {
+                            const resolution = textureWidth / pageWidth;
+                            source.resize(pageWidth, pageHeight, resolution);
+                            // Some pages are fitted into a fixed-size bitmap non-uniformly
+                            // (e.g. a 1513x1896 atlas stored as 1024x2048). `resize` derives
+                            // both pixel dimensions from a single resolution, which would
+                            // truncate the real bitmap height. Keep the real height so the
+                            // uploader uses the whole bitmap; `width`/`height` above remain
+                            // the page-space UV basis.
+                            if (Math.round(source.pixelHeight) !== Math.round(textureHeight)) {
+                                source.pixelHeight = textureHeight;
+                            }
+                            // The atlas header does not match the bitmap size, so region
+                            // bounds are written in the page's logical space (this is how
+                            // official runtimes and SpineViewer consume such atlases).
+                            // Do not convert them from bitmap pixels to logical pixels again.
+                            (page as any)._regionCoordsInPageSpace = true;
                         }
                         page.setFilters();
 
@@ -257,14 +284,16 @@ export class TextureAtlas implements Disposable {
 
                     const resolution = page.baseTexture.resolution;
 
-                    region.x /= resolution;
-                    region.y /= resolution;
-                    region.width /= resolution;
-                    region.height /= resolution;
-                    region.originalWidth /= resolution;
-                    region.originalHeight /= resolution;
-                    region.offsetX /= resolution;
-                    region.offsetY /= resolution;
+                    if (!(page as any)._regionCoordsInPageSpace) {
+                        region.x /= resolution;
+                        region.y /= resolution;
+                        region.width /= resolution;
+                        region.height /= resolution;
+                        region.originalWidth /= resolution;
+                        region.originalHeight /= resolution;
+                        region.offsetX /= resolution;
+                        region.offsetY /= resolution;
+                    }
 
                     const swapWH = region.rotate % 4 !== 0;
                     const frame = new Rectangle(region.x, region.y, swapWH ? region.height : region.width, swapWH ? region.width : region.height);

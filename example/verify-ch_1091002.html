@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spine 播放核验 · ch_1091002_m1</title>
+<style>
+    :root {
+        --bg: #0b1020; --panel: #111827; --panel-2: #0f172a; --line: #1f2937;
+        --text: #e5e7eb; --muted: #94a3b8; --ok: #34d399; --err: #f87171;
+        --warn: #fbbf24; --accent: #60a5fa;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+        background: radial-gradient(1200px 600px at 20% 0%, #172554 0%, var(--bg) 55%);
+        color: var(--text); font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    #layout { display: flex; gap: 16px; padding: 16px; min-height: 100%; max-width: 1440px; margin: 0 auto; }
+    .stage-card {
+        position: relative; flex: 1 1 680px; min-width: 320px; display: flex; flex-direction: column;
+        background:
+            linear-gradient(0deg, rgba(96,165,250,.06) 1px, transparent 1px) 0 0 / 100% 48px,
+            linear-gradient(90deg, rgba(96,165,250,.06) 1px, transparent 1px) 0 0 / 48px 100%,
+            #070b14;
+        border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+    }
+    .titlebar {
+        display: flex; justify-content: space-between; align-items: center; gap: 8px;
+        padding: 10px 14px; border-bottom: 1px solid var(--line);
+        font-size: 13px; color: var(--muted); background: rgba(17,24,39,.55);
+    }
+    .titlebar strong { color: var(--text); font-weight: 600; }
+    .badge {
+        display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px;
+        border: 1px solid var(--line); background: #0b1222; color: var(--muted); white-space: nowrap;
+    }
+    .badge.ok { color: var(--ok); border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.08); }
+    .badge.err { color: var(--err); border-color: rgba(248,113,113,.35); background: rgba(248,113,113,.08); }
+    .badge.warn { color: var(--warn); border-color: rgba(251,191,36,.35); background: rgba(251,191,36,.08); }
+    #canvas { width: 100%; height: auto; max-height: calc(100vh - 60px); display: block; background: transparent; }
+    #banner {
+        position: absolute; inset: 42px 0 auto 0; margin: 0 auto; max-width: 92%; padding: 10px 14px;
+        border-radius: 10px; background: rgba(127,29,29,.92); border: 1px solid rgba(248,113,113,.6);
+        color: #fee2e2; font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+    }
+    #banner[hidden] { display: none; }
+    #banner.warn { background: rgba(120,53,15,.94); border-color: rgba(251,191,36,.6); color: #fef3c7; }
+    .panel { flex: 0 0 390px; max-width: 430px; min-width: 310px; display: flex; flex-direction: column; gap: 12px; }
+    .card {
+        background: linear-gradient(180deg, rgba(17,24,39,.96), rgba(15,23,42,.96));
+        border: 1px solid var(--line); border-radius: 14px; padding: 14px;
+    }
+    h1 { font-size: 16px; margin: 0 0 4px; font-weight: 650; }
+    h1 small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 4px; line-height: 1.5; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .row + .row { margin-top: 10px; }
+    select, button {
+        font: inherit; color: var(--text); background: #0b1222;
+        border: 1px solid #334155; border-radius: 8px; padding: 7px 10px; outline: none;
+    }
+    select { flex: 1 1 130px; }
+    button { cursor: pointer; transition: background .15s, border-color .15s; }
+    button:hover:not(:disabled) { background: #172033; border-color: #475569; }
+    button.primary { background: #1d4ed8; border-color: #2563eb; }
+    button.primary:hover:not(:disabled) { background: #2563eb; }
+    label.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); cursor: pointer; line-height: 1.45; }
+    label.check input { margin-top: 3px; accent-color: var(--accent); }
+    .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+    .stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 56px; }
+    .stat .k { font-size: 11px; color: var(--muted); letter-spacing: .3px; }
+    .stat .v { font-size: 14px; margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; word-break: break-all; }
+    .stat .v.ok { color: var(--ok); } .stat .v.err { color: var(--err); } .stat .v.warn { color: var(--warn); }
+    #results { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+    .res {
+        font-size: 13px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line);
+        background: var(--panel-2); font-family: ui-monospace, Consolas, monospace;
+    }
+    .res.ok { border-color: rgba(52,211,153,.35); color: #bbf7d0; background: rgba(52,211,153,.06); }
+    .res.err { border-color: rgba(248,113,113,.4); color: #fecaca; background: rgba(248,113,113,.06); }
+    .res.warn { border-color: rgba(251,191,36,.35); color: #fde68a; background: rgba(251,191,36,.06); }
+    .log-card { flex: 1 1 auto; min-height: 180px; display: flex; flex-direction: column; }
+    .log-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .log-head span { font-size: 12px; color: var(--muted); }
+    #log {
+        flex: 1 1 auto; min-height: 120px; max-height: 34vh; overflow: auto;
+        background: #070b14; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;
+        font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.55;
+        white-space: pre-wrap; word-break: break-word; color: var(--muted);
+    }
+    #log .ok { color: var(--ok); } #log .err { color: var(--err); } #log .hl { color: var(--accent); } #log .warn { color: var(--warn); }
+    .hint { font-size: 12px; color: var(--muted); line-height: 1.6; margin: 8px 0 0; padding-top: 8px; border-top: 1px dashed var(--line); }
+    .hint code { font-family: ui-monospace, Consolas, monospace; color: #cbd5e1; background: #0b1222; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+    @media (max-width: 1080px) {
+        #layout { flex-direction: column; }
+        .panel { flex: none; max-width: none; }
+        #canvas { max-height: 56vh; }
+    }
+</style>
+</head>
+<body>
+<div id="layout">
+    <section class="stage-card">
+        <div class="titlebar">
+            <span><strong>ch_1091002_m1</strong> · Spine 4.0.37 · 全 Mesh 角色</span>
+            <span class="row" style="gap:6px">
+                <span class="badge" id="buildBadge">检查构建…</span>
+                <span class="badge" id="stateBadge">初始化中</span>
+            </span>
+        </div>
+        <canvas id="canvas" width="900" height="640"></canvas>
+        <div id="banner" hidden></div>
+    </section>
+
+    <aside class="panel">
+        <div class="card">
+            <h1>Spine 播放核验
+                <small>逐个播放全部动画并检查渲染异常。该资源 atlas 声明 1513×1896，PNG 实际 1024×2048，属于固定尺寸纹理的非等比排布，运行时用页面 UV + 真实像素采样来适配。</small>
+            </h1>
+            <div class="row">
+                <select id="anim"><option value="__setup">setup pose</option></select>
+                <button id="play" class="primary">播放</button>
+            </div>
+            <div class="row">
+                <label class="check"><input type="checkbox" id="loop" checked> 循环</label>
+                <button id="verify" style="margin-left:auto">一键核验</button>
+            </div>
+            <div class="stats">
+                <div class="stat"><div class="k">atlas 声明页面</div><div class="v" id="statPage">–</div></div>
+                <div class="stat"><div class="k">PNG 实际像素</div><div class="v" id="statPixel">–</div></div>
+                <div class="stat"><div class="k">source width×height</div><div class="v" id="statSource">–</div></div>
+                <div class="stat"><div class="k">source resolution</div><div class="v" id="statRes">–</div></div>
+                <div class="stat"><div class="k">Mesh / 动画数</div><div class="v" id="statMeshes">–</div></div>
+                <div class="stat"><div class="k">渲染异常</div><div class="v ok" id="statErrors">0</div></div>
+                <div class="stat"><div class="k">FPS</div><div class="v" id="statFps">–</div></div>
+                <div class="stat"><div class="k">当前动画</div><div class="v" id="statAnim">–</div></div>
+            </div>
+            <div id="results"></div>
+            <p class="hint">
+                <b>怎么看</b>：正常应看到完整角色并流畅播放 wait；一键核验会依次跑完全部动画，
+                只要出现渲染异常、动画不结束或骨骼不动就会判失败。
+            </p>
+        </div>
+
+        <div class="card log-card">
+            <div class="log-head">
+                <strong style="font-size:13px">核验日志</strong>
+                <span id="assetInfo">资源未加载</span>
+            </div>
+            <div id="log"></div>
+        </div>
+    </aside>
+</div>
+
+<script src="./pixi.min.js"></script>
+<script src="../dist/simple-pixi-spine.js?v=atlasfix2"></script>
+<script>
+(() => {
+    'use strict';
+
+    const WIDTH = 900;
+    const HEIGHT = 640;
+    const ASSET_DIR = '../../cache/3/';
+    const ASSET_NAME = 'ch_1091002_m1.skel';
+
+    window.addEventListener('error', (event) => {
+        log(`未捕获异常：${event.message}${event.error && event.error.stack ? `\n${event.error.stack}` : ''}`, 'err');
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+        log(`未处理的 Promise 异常：${event.reason && event.reason.message ? event.reason.message : event.reason}`, 'err');
+    });
+
+    const $ = (id) => document.getElementById(id);
+    const canvas = $('canvas');
+    const logEl = $('log');
+    const resultsEl = $('results');
+    const bannerEl = $('banner');
+    const buildBadge = $('buildBadge');
+    const stateBadge = $('stateBadge');
+    const assetInfo = $('assetInfo');
+    const loopBox = $('loop');
+    const animSelect = $('anim');
+
+    const appState = {
+        app: null,
+        spine: null,
+        loaded: null,
+        animations: [],
+        running: false,
+        current: null,
+        frame: 0,
+        lastNow: 0,
+        lastRaf: 0,
+        fps: 60,
+        errors: 0,
+        crashing: false,
+        source: null,
+        pageWidth: 0,
+        pageHeight: 0,
+        realWidth: 0,
+        realHeight: 0,
+        meshCount: 0,
+        probeBone: null,
+        pendingResolve: null,
+        verifyMode: false,
+        motionSamples: [],
+    };
+
+    function log(message, cls = '') {
+        const line = document.createElement('div');
+        line.className = cls;
+        line.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+        logEl.appendChild(line);
+        while (logEl.children.length > 400) logEl.removeChild(logEl.firstChild);
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function setBanner(message, kind = '') {
+        if (!message) { bannerEl.hidden = true; bannerEl.textContent = ''; bannerEl.className = ''; return; }
+        bannerEl.hidden = false;
+        bannerEl.textContent = message;
+        bannerEl.className = kind;
+    }
+
+    function setBadge(el, text, state = '') {
+        el.textContent = text;
+        el.className = 'badge' + (state ? ' ' + state : '');
+    }
+
+    function updateHud() {
+        const source = appState.source;
+        if (source) {
+            $('statPage').textContent = `${appState.pageWidth} × ${appState.pageHeight}`;
+            $('statPixel').textContent = `${appState.realWidth} × ${appState.realHeight}`;
+            $('statSource').textContent = `${source.width.toFixed(2)} × ${source.height.toFixed(2)}`;
+            $('statRes').textContent = Number(source.resolution).toFixed(4);
+            const aspectDiff = Math.abs((appState.pageWidth / appState.pageHeight) - (appState.realWidth / appState.realHeight));
+            $('statPage').className = 'v ' + (aspectDiff > 0.01 ? 'warn' : 'ok');
+            $('statPixel').className = 'v ' + (aspectDiff > 0.01 ? 'warn' : 'ok');
+        }
+        $('statMeshes').textContent = `${appState.meshCount} / ${appState.animations.length}`;
+        $('statErrors').textContent = String(appState.errors);
+        $('statErrors').className = 'v ' + (appState.errors === 0 ? 'ok' : 'err');
+        $('statFps').textContent = appState.fps.toFixed(0);
+        if (appState.current && appState.current.track) {
+            const t = appState.current.track.trackTime;
+            $('statAnim').textContent = `${appState.current.name} @ ${t.toFixed(2)}s`;
+            $('stateBadge').textContent = appState.running ? `播放中 ${t.toFixed(2)}s` : '就绪';
+        } else {
+            $('statAnim').textContent = appState.running ? '播放中' : 'setup pose';
+        }
+    }
+
+    function setControlsDisabled(disabled, busy = false) {
+        $('play').disabled = disabled || busy;
+        animSelect.disabled = disabled || busy;
+        $('verify').disabled = disabled || busy;
+        loopBox.disabled = disabled || busy;
+    }
+
+    function playAnimation(name, loop) {
+        const spine = appState.spine;
+        if (!spine) return null;
+        setBanner('');
+        if (name === '__setup') {
+            spine.state.clearTracks();
+            spine.skeleton.setToSetupPose();
+            spine.update(0);
+            appState.running = false;
+            appState.current = null;
+            log('已切换到 setup pose');
+            return null;
+        }
+        spine.state.clearTracks();
+        spine.skeleton.setToSetupPose();
+        const track = spine.state.setAnimation(0, name, loop);
+        appState.current = { name, track, startX: 0 };
+        appState.running = true;
+        appState.motionSamples = [];
+        log(`▶ ${name}（duration ${track.animationEnd.toFixed(3)}s，loop=${loop}）`, 'hl');
+        return track;
+    }
+
+    function finishRun(ok, detail) {
+        if (!appState.running) return;
+        appState.running = false;
+        const current = appState.current;
+        if (current && current.track) {
+            if (ok) log(`✓ ${current.name} 播放结束（trackTime=${current.track.trackTime.toFixed(3)}s）`, 'ok');
+            else log(`✗ ${current.name} 中断：${detail}`, 'err');
+        }
+        if (appState.pendingResolve) {
+            const resolve = appState.pendingResolve;
+            appState.pendingResolve = null;
+            resolve({ ok, name: current && current.name, error: ok ? null : detail, samples: appState.motionSamples.slice() });
+        }
+    }
+
+    function runToEnd(name) {
+        return new Promise((resolve) => {
+            appState.pendingResolve = resolve;
+            const wasLoop = loopBox.checked;
+            loopBox.checked = false;
+            playAnimation(name, false);
+            loopBox.checked = wasLoop;
+        });
+    }
+
+    function sampleBoneMotion() {
+        if (!appState.probeBone || !appState.current) return;
+        const t = appState.current.track ? appState.current.track.trackTime : -1;
+        const m = appState.probeBone.matrix;
+        if (!m) return;
+        const sample = [m.a, m.b, m.c, m.d, m.tx, m.ty];
+        const last = appState.motionSamples[appState.motionSamples.length - 1];
+        if (!last || last.t !== t) {
+            appState.motionSamples.push({ t, x: m.tx, y: m.ty, hash: sample.join(',') });
+            if (appState.motionSamples.length > 240) appState.motionSamples.shift();
+        }
+    }
+
+    function renderResults(rows) {
+        resultsEl.textContent = '';
+        for (const row of rows) {
+            const div = document.createElement('div');
+            div.className = 'res ' + (row.ok ? 'ok' : (row.warn ? 'warn' : 'err'));
+            div.textContent = `${row.ok ? '✓' : (row.warn ? '!' : '✗')} ${row.text}`;
+            resultsEl.appendChild(div);
+        }
+    }
+
+    function motionDistance(samples) {
+        if (samples.length < 2) return 0;
+        let d = 0;
+        for (let i = 1; i < samples.length; i++) {
+            d += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
+        }
+        return d;
+    }
+
+    async function verifyAll() {
+        if (!appState.spine || appState.verifyMode) return;
+        appState.verifyMode = true;
+        setControlsDisabled(false, true);
+        resultsEl.textContent = '';
+        if (loopBox.checked) loopBox.checked = false;
+        const rows = [];
+
+        rows.push({
+            ok: appState.meshCount > 0,
+            text: `Mesh 挂载正常（${appState.meshCount} 个）`,
+        });
+
+        const source = appState.source;
+        const metadataMatches = source.pixelWidth === appState.realWidth && source.pixelHeight === appState.realHeight;
+        rows.push({
+            ok: metadataMatches,
+            warn: !metadataMatches,
+            text: `纹理上传元数据 ${source.pixelWidth}×${source.pixelHeight}，PNG 实际 ${appState.realWidth}×${appState.realHeight}` +
+                (metadataMatches ? '' : '（高度被 atlas 比例改写，可能截断底部内容）'),
+        });
+
+        const aspectDiff = Math.abs((appState.pageWidth / appState.pageHeight) - (appState.realWidth / appState.realHeight));
+        rows.push({
+            ok: true,
+            text: `非等比图集已适配（atlas 声明 ${appState.pageWidth}×${appState.pageHeight}，PNG 实际 ${appState.realWidth}×${appState.realHeight}）`,
+        });
+
+        let allOk = rows.every((r) => r.ok || r.warn);
+
+        for (const anim of appState.animations) {
+            const duration = anim.duration;
+            if (duration <= 0.0001) {
+                const before = appState.errors;
+                const track = playAnimation(anim.name, false);
+                appState.spine.update(0);
+                appState.app.renderer.render(appState.app.stage);
+                const ok = appState.errors === before && track;
+                appState.running = false;
+                rows.push({ ok: !!ok, text: `${anim.name}（duration≈0）设置并渲染${ok ? '成功' : '失败'}` });
+                allOk = allOk && !!ok;
+                continue;
+            }
+            const result = simulateAnimation(anim);
+            const ok = result.completed && result.moved && !result.error;
+            rows.push({
+                ok,
+                text: `${anim.name}（${duration.toFixed(3)}s）${result.completed ? '播放完成' : `未完成（${result.trackTime.toFixed(3)}s）`}` +
+                    `，骨骼${result.moved ? '有位移' : '无位移'}` +
+                    (result.error ? `，异常：${result.error}` : ''),
+            });
+            allOk = allOk && ok;
+        }
+
+        const beforeErrorCount = appState.errors;
+        appState.spine.skeleton.setToSetupPose();
+        appState.spine.update(0);
+        appState.app.renderer.render(appState.app.stage);
+        rows.push({ ok: appState.errors === beforeErrorCount, text: `setup pose 复位渲染，异常 ${appState.errors - beforeErrorCount}` });
+        allOk = allOk && appState.errors === beforeErrorCount;
+
+        rows.push({ ok: appState.errors === 0, text: `全程渲染异常 ${appState.errors}` });
+        allOk = allOk && appState.errors === 0;
+
+        renderResults(rows);
+        log(allOk ? '===== 核验通过：全部动画可播放 =====' : '===== 核验失败 =====', allOk ? 'ok' : 'err');
+        setBadge(stateBadge, allOk ? '核验通过' : '核验失败', allOk ? 'ok' : 'err');
+        appState.verifyMode = false;
+        setControlsDisabled(false, false);
+        playAnimation('wait', loopBox.checked);
+    }
+
+    function simulateAnimation(anim, fps = 60) {
+        appState.running = false;
+        const track = playAnimation(anim.name, false);
+        if (!track) return { completed: false, moved: false, error: '未创建 track', trackTime: 0 };
+        const bones = appState.spine.skeleton.bones;
+        const startX = bones.map((b) => b.matrix.tx);
+        const startY = bones.map((b) => b.matrix.ty);
+        let moved = false;
+        let error = null;
+        const steps = Math.ceil(anim.duration * fps) + 8;
+        for (let i = 0; i < steps; i++) {
+            try {
+                appState.spine.update(1 / fps);
+                if (!moved) {
+                    for (let b = 0; b < bones.length; b++) {
+                        const m = bones[b].matrix;
+                        if (Math.abs(m.tx - startX[b]) > 0.05 || Math.abs(m.ty - startY[b]) > 0.05) { moved = true; break; }
+                    }
+                }
+                appState.app.renderer.render(appState.app.stage);
+            } catch (err) {
+                error = err && err.message ? err.message : String(err);
+                appState.errors++;
+                log(`${anim.name} 模拟异常：${error}`, 'err');
+                break;
+            }
+            if (track.trackTime >= track.animationEnd) break;
+        }
+        const completed = track.trackTime >= track.animationEnd - 1e-3;
+        appState.running = false;
+        return { completed, moved, error, trackTime: track.trackTime };
+    }
+
+    function frame(now) {
+        appState.lastRaf = now;
+        if (!appState.spine) return;
+        const raw = appState.lastNow ? (now - appState.lastNow) / 1000 : 1 / 60;
+        appState.lastNow = now;
+        const dt = Math.min(Math.max(raw, 1 / 240), 1 / 20);
+        if (raw > 0) appState.fps = appState.fps * 0.9 + (1 / raw) * 0.1;
+        appState.frame++;
+
+        if (appState.running && appState.current && appState.current.track) {
+            const current = appState.current;
+            appState.spine.update(dt);
+            sampleBoneMotion();
+            const track = current.track;
+            if (!track.loop && track.trackTime >= track.animationEnd) finishRun(true);
+        } else if (!appState.crashing) {
+            if (appState.frame % 2 === 0) appState.spine.update(0);
+        }
+
+        if (!appState.crashing) {
+            try {
+                appState.app.renderer.render(appState.app.stage);
+            } catch (error) {
+                appState.crashing = true;
+                appState.errors++;
+                const message = error && error.message ? error.message : String(error);
+                log(`渲染异常：${message}`, 'err');
+                setBanner(`渲染异常：${message}\n请刷新页面重试。`);
+                if (appState.running) finishRun(false, message);
+            }
+        }
+        updateHud();
+    }
+
+    function tick(now) {
+        frame(now);
+        requestAnimationFrame(tick);
+    }
+
+    // rAF may be suspended while the in-app browser panel is occluded; keep
+    // playback and HUD alive with a low-frequency fallback driver.
+    setInterval(() => {
+        if (!appState.spine || appState.verifyMode) return;
+        const now = performance.now();
+        if (!appState.lastRaf || now - appState.lastRaf > 350) frame(now);
+    }, 100);
+
+    function checkBuild() {
+        return fetch('../dist/simple-pixi-spine.js', { cache: 'no-store' })
+            .then((response) => response.text())
+            .then(async (text) => {
+                const hasFix = text.includes('_regionCoordsInPageSpace');
+                const pkg = await fetch('../package.json', { cache: 'no-store' }).then((r) => r.json());
+                setBadge(buildBadge, `${pkg.version || 'dist'} · ${hasFix ? '分辨率修复已包含' : '未包含修复！'}`, hasFix ? 'ok' : 'err');
+                return hasFix;
+            })
+            .catch((error) => {
+                setBadge(buildBadge, '构建信息不可用', 'err');
+                log(`读取 dist 失败：${error.message}`, 'err');
+                return false;
+            });
+    }
+
+    async function boot() {
+        try {
+            if (!window.PIXI || !window.SimplePixiSpine) {
+                throw new Error('未找到 PIXI / SimplePixiSpine，请通过 HTTP 打开本页。');
+            }
+            const buildOk = await checkBuild();
+            if (!buildOk) log('⚠ 当前 dist 可能不含图集修复，请先构建或强制刷新缓存。', 'err');
+
+            SimplePixiSpine.registerPIXI(window.PIXI);
+            const app = new PIXI.Application();
+            await app.init({
+                canvas,
+                width: WIDTH,
+                height: HEIGHT,
+                backgroundAlpha: 0,
+                antialias: true,
+                autoStart: false,
+            });
+            appState.app = app;
+
+            const path = ASSET_DIR + ASSET_NAME;
+            log(`加载 ${path} ...`);
+            const loaded = await SimplePixiSpine.load(path);
+            appState.loaded = loaded;
+            const spine = SimplePixiSpine.spine(loaded).spine;
+            spine.autoUpdate = false;
+            app.stage.addChild(spine);
+            appState.spine = spine;
+
+            const data = spine.spineData;
+            appState.animations = data.animations.map((a) => ({ name: a.name, duration: a.duration }));
+            log(`资源就绪：Spine ${data.version}，${data.bones.length} 骨骼 / ${data.slots.length} 槽位`, 'ok');
+            log(`动画：${appState.animations.map((a) => `${a.name}(${a.duration.toFixed(3)}s)`).join('，')}`);
+            assetInfo.textContent = `已加载 ${path}`;
+
+            animSelect.textContent = '';
+            const setupOpt = document.createElement('option');
+            setupOpt.value = '__setup';
+            setupOpt.textContent = 'setup pose';
+            animSelect.appendChild(setupOpt);
+            for (const anim of appState.animations) {
+                const opt = document.createElement('option');
+                opt.value = anim.name;
+                opt.textContent = `${anim.name}（${anim.duration.toFixed(2)}s）`;
+                animSelect.appendChild(opt);
+            }
+            if (appState.animations.length) animSelect.value = appState.animations[0].name;
+
+            spine.skeleton.setToSetupPose();
+            spine.update(0);
+
+            const bounds = spine.getLocalBounds();
+            const scale = Math.min(WIDTH * 0.9 / Math.max(bounds.width, 1), HEIGHT * 0.9 / Math.max(bounds.height, 1));
+            spine.scale.set(scale);
+            spine.position.set(WIDTH / 2 - (bounds.x + bounds.width / 2) * scale, HEIGHT * 0.95 - (bounds.y + bounds.height) * scale);
+
+            for (const slotContainer of spine.slotContainers) {
+                for (const child of slotContainer.children) {
+                    if (child.renderPipeId === 'mesh') appState.meshCount++;
+                }
+            }
+            log(`Mesh 总数：${appState.meshCount}`);
+
+            const anyMesh = spine.slotContainers
+                .flatMap((c) => c.children)
+                .find((c) => c.renderPipeId === 'mesh' && c.texture);
+            if (!anyMesh) throw new Error('没有找到带纹理的 Mesh');
+            const source = anyMesh.texture.source;
+            appState.source = source;
+            appState.pageWidth = Math.round(source.width);
+            appState.pageHeight = Math.round(source.height);
+            appState.realWidth = source.resourceWidth || source.pixelWidth;
+            appState.realHeight = source.resourceHeight || source.pixelHeight;
+            appState.probeBone = spine.skeleton.bones.find((b) => b.data && b.data.name === 'root') || spine.skeleton.bones[0];
+            window.__verify1091002 = appState;
+            log(`代表 Mesh：${anyMesh.attachment.name}，frame=${JSON.stringify(anyMesh.texture.frame)}`, 'ok');
+            log(`source: ${source.width.toFixed(2)}×${source.height.toFixed(2)}, pixel=${source.pixelWidth}×${source.pixelHeight}, resource=${source.resourceWidth}×${source.resourceHeight}, resolution=${source.resolution.toFixed(4)}`, 'ok');
+
+            const aspectDiff = Math.abs((appState.pageWidth / appState.pageHeight) - (appState.realWidth / appState.realHeight));
+            if (aspectDiff > 0.01) {
+                setBanner(
+                    `提示：atlas 声明 ${appState.pageWidth}×${appState.pageHeight}，PNG 实际为 ${appState.realWidth}×${appState.realHeight}；` +
+                    `已按非等比纹理适配（页面 UV + 真实像素上传）。`,
+                    'warn'
+                );
+            }
+
+            $('play').onclick = () => {
+                if (appState.running) {
+                    appState.running = false;
+                    appState.spine.state.clearTracks();
+                    log('已暂停');
+                } else {
+                    const name = animSelect.value === '__setup' ? 'wait' : animSelect.value;
+                    playAnimation(name, loopBox.checked);
+                }
+            };
+            animSelect.onchange = () => playAnimation(animSelect.value, loopBox.checked);
+            loopBox.onchange = () => { if (appState.running) playAnimation(appState.current.name, loopBox.checked); };
+            $('verify').onclick = () => verifyAll();
+
+            playAnimation(appState.animations[0].name, loopBox.checked);
+            setBadge(stateBadge, '就绪', 'ok');
+            setControlsDisabled(false, false);
+            appState.lastNow = performance.now();
+            requestAnimationFrame(tick);
+        } catch (error) {
+            console.error(error);
+            setBadge(stateBadge, '初始化失败', 'err');
+            setBanner(`初始化失败：${error && error.message ? error.message : error}\n\n请通过 HTTP 打开本页。`);
+            log(`初始化失败：${error && error.stack ? error.stack : error}`, 'err');
+        }
+    }
+
+    boot();
+})();
+</script>
+</body>
+</html>

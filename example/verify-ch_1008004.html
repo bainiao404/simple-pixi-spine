@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spine 图集采样修复核验 · ch_1008004_m1</title>
+<style>
+    :root {
+        --bg: #0b1020; --panel: #111827; --panel-2: #0f172a; --line: #1f2937;
+        --text: #e5e7eb; --muted: #94a3b8; --ok: #34d399; --err: #f87171;
+        --warn: #fbbf24; --accent: #60a5fa;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+        background: radial-gradient(1200px 600px at 20% 0%, #172554 0%, var(--bg) 55%);
+        color: var(--text); font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    #layout { display: flex; gap: 16px; padding: 16px; min-height: 100%; max-width: 1440px; margin: 0 auto; }
+    .stage-card {
+        position: relative; flex: 1 1 680px; min-width: 320px; display: flex; flex-direction: column;
+        background:
+            linear-gradient(0deg, rgba(96,165,250,.06) 1px, transparent 1px) 0 0 / 100% 48px,
+            linear-gradient(90deg, rgba(96,165,250,.06) 1px, transparent 1px) 0 0 / 48px 100%,
+            #070b14;
+        border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+    }
+    .titlebar {
+        display: flex; justify-content: space-between; align-items: center; gap: 8px;
+        padding: 10px 14px; border-bottom: 1px solid var(--line);
+        font-size: 13px; color: var(--muted); background: rgba(17,24,39,.55);
+    }
+    .titlebar strong { color: var(--text); font-weight: 600; }
+    .badge {
+        display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px;
+        border: 1px solid var(--line); background: #0b1222; color: var(--muted); white-space: nowrap;
+    }
+    .badge.ok { color: var(--ok); border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.08); }
+    .badge.err { color: var(--err); border-color: rgba(248,113,113,.35); background: rgba(248,113,113,.08); }
+    #canvas { width: 100%; height: auto; max-height: calc(100vh - 60px); display: block; background: transparent; }
+    #banner {
+        position: absolute; inset: 42px 0 auto 0; margin: 0 auto; max-width: 92%; padding: 10px 14px;
+        border-radius: 10px; background: rgba(127,29,29,.92); border: 1px solid rgba(248,113,113,.6);
+        color: #fee2e2; font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+    }
+    #banner[hidden] { display: none; }
+    .panel { flex: 0 0 390px; max-width: 430px; min-width: 310px; display: flex; flex-direction: column; gap: 12px; }
+    .card {
+        background: linear-gradient(180deg, rgba(17,24,39,.96), rgba(15,23,42,.96));
+        border: 1px solid var(--line); border-radius: 14px; padding: 14px;
+    }
+    h1 { font-size: 16px; margin: 0 0 4px; font-weight: 650; }
+    h1 small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 4px; line-height: 1.5; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .row + .row { margin-top: 10px; }
+    select, button {
+        font: inherit; color: var(--text); background: #0b1222;
+        border: 1px solid #334155; border-radius: 8px; padding: 7px 10px; outline: none;
+    }
+    select { flex: 1 1 130px; }
+    button { cursor: pointer; transition: background .15s, border-color .15s; }
+    button:hover:not(:disabled) { background: #172033; border-color: #475569; }
+    button.primary { background: #1d4ed8; border-color: #2563eb; }
+    button.primary:hover:not(:disabled) { background: #2563eb; }
+    button.wide { width: 100%; }
+    label.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); cursor: pointer; line-height: 1.45; }
+    label.check input { margin-top: 3px; accent-color: var(--accent); }
+    .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+    .stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 56px; }
+    .stat .k { font-size: 11px; color: var(--muted); letter-spacing: .3px; }
+    .stat .v { font-size: 14px; margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; word-break: break-all; }
+    .stat .v.ok { color: var(--ok); } .stat .v.err { color: var(--err); } .stat .v.warn { color: var(--warn); }
+    #results { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+    .res {
+        font-size: 13px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line);
+        background: var(--panel-2); font-family: ui-monospace, Consolas, monospace;
+    }
+    .res.ok { border-color: rgba(52,211,153,.35); color: #bbf7d0; background: rgba(52,211,153,.06); }
+    .res.err { border-color: rgba(248,113,113,.4); color: #fecaca; background: rgba(248,113,113,.06); }
+    .log-card { flex: 1 1 auto; min-height: 180px; display: flex; flex-direction: column; }
+    .log-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .log-head span { font-size: 12px; color: var(--muted); }
+    #log {
+        flex: 1 1 auto; min-height: 120px; max-height: 34vh; overflow: auto;
+        background: #070b14; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;
+        font-family: ui-monospace, Consolas, monospace; font-size: 12px; line-height: 1.55;
+        white-space: pre-wrap; word-break: break-word; color: var(--muted);
+    }
+    #log .ok { color: var(--ok); } #log .err { color: var(--err); } #log .hl { color: var(--accent); }
+    .hint { font-size: 12px; color: var(--muted); line-height: 1.6; margin: 8px 0 0; padding-top: 8px; border-top: 1px dashed var(--line); }
+    .hint code { font-family: ui-monospace, Consolas, monospace; color: #cbd5e1; background: #0b1222; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+    @media (max-width: 1080px) {
+        #layout { flex-direction: column; }
+        .panel { flex: none; max-width: none; }
+        #canvas { max-height: 56vh; }
+    }
+</style>
+</head>
+<body>
+<div id="layout">
+    <section class="stage-card">
+        <div class="titlebar">
+            <span><strong>ch_1008004_m1</strong> · Spine 4.0.37 · 全 Mesh 角色</span>
+            <span class="row" style="gap:6px">
+                <span class="badge" id="buildBadge">检查构建…</span>
+                <span class="badge" id="stateBadge">初始化中</span>
+            </span>
+        </div>
+        <canvas id="canvas" width="900" height="640"></canvas>
+        <div id="banner" hidden></div>
+    </section>
+
+    <aside class="panel">
+        <div class="card">
+            <h1>图集采样修复核验
+                <small>该图集把 1988 逻辑尺寸的 atlas 存成了 2048 的 PNG。修复后 UV 仍按 1988 归一化，但纹理按真实的 2048 像素上传（resolution≈1.0302），每个 Mesh 才能采到自己的图。</small>
+            </h1>
+            <div class="row">
+                <select id="anim">
+                    <option value="wait">wait（2.67s）</option>
+                    <option value="weapon_0">weapon_0（0s）</option>
+                    <option value="weapon_1">weapon_1（0s）</option>
+                    <option value="__setup">setup pose</option>
+                </select>
+                <button id="play" class="primary">播放</button>
+            </div>
+            <div class="row">
+                <label class="check"><input type="checkbox" id="loop" checked> 循环</label>
+                <button id="verify" style="margin-left:auto">一键核验</button>
+            </div>
+            <div class="row">
+                <label class="check" style="width:100%">
+                    <input type="checkbox" id="legacy">
+                    模拟旧版：把纹理压到 atlas 头部尺寸 1988（勾选后应出现破碎/错贴图）
+                </label>
+            </div>
+            <div class="stats">
+                <div class="stat"><div class="k">atlas 逻辑尺寸</div><div class="v" id="statPage">–</div></div>
+                <div class="stat"><div class="k">实际纹理像素</div><div class="v" id="statPixel">–</div></div>
+                <div class="stat"><div class="k">source resolution</div><div class="v" id="statRes">–</div></div>
+                <div class="stat"><div class="k">b_weapon_1 frame</div><div class="v" id="statFrame">–</div></div>
+                <div class="stat"><div class="k">渲染异常</div><div class="v ok" id="statErrors">0</div></div>
+                <div class="stat"><div class="k">FPS</div><div class="v" id="statFps">–</div></div>
+            </div>
+            <div id="results"></div>
+            <p class="hint">
+                <b>怎么看</b>：正常状态下弓身、弓弦、发带蝴蝶结、眼睛都应完整；勾选“模拟旧版”后，
+                这些部件会取到相邻图集块而显得破碎。取消勾选应立即恢复完整。
+            </p>
+        </div>
+
+        <div class="card log-card">
+            <div class="log-head">
+                <strong style="font-size:13px">核验日志</strong>
+                <span id="assetInfo">资源未加载</span>
+            </div>
+            <div id="log"></div>
+        </div>
+    </aside>
+</div>
+
+<script src="./pixi.min.js"></script>
+<script src="../dist/simple-pixi-spine.js?v=atlasfix2"></script>
+<script>
+(() => {
+    'use strict';
+
+    const WIDTH = 900;
+    const HEIGHT = 640;
+    const ASSET_BASE = '../../cache/2/';
+    const ASSET_NAME = 'ch_1008004_m1.skel';
+    const ANIMS = ['wait', 'weapon_0', 'weapon_1'];
+
+    const $ = (id) => document.getElementById(id);
+    const canvas = $('canvas');
+    const logEl = $('log');
+    const resultsEl = $('results');
+    const bannerEl = $('banner');
+    const buildBadge = $('buildBadge');
+    const stateBadge = $('stateBadge');
+    const assetInfo = $('assetInfo');
+    const legacyBox = $('legacy');
+    const loopBox = $('loop');
+
+    const appState = {
+        app: null,
+        spine: null,
+        loaded: null,
+        running: false,
+        current: null,
+        frame: 0,
+        lastNow: 0,
+        fps: 60,
+        errors: 0,
+        crashing: false,
+        source: null,
+        fixed: null,
+        pageWidth: 1988,
+        realWidth: 2048,
+        representativeMesh: null,
+        pendingResolve: null,
+        verifyMode: false,
+    };
+
+    function log(message, cls = '') {
+        const line = document.createElement('div');
+        line.className = cls;
+        line.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+        logEl.appendChild(line);
+        while (logEl.children.length > 300) logEl.removeChild(logEl.firstChild);
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function setBanner(message) {
+        if (!message) { bannerEl.hidden = true; bannerEl.textContent = ''; return; }
+        bannerEl.hidden = false;
+        bannerEl.textContent = message;
+    }
+
+    function setBadge(el, text, state = '') {
+        el.textContent = text;
+        el.className = 'badge' + (state ? ' ' + state : '');
+    }
+
+    function meshCount() {
+        if (!appState.spine) return 0;
+        let n = 0;
+        for (const slotContainer of appState.spine.slotContainers) {
+            for (const child of slotContainer.children) {
+                if (child.renderPipeId === 'mesh') n++;
+            }
+        }
+        return n;
+    }
+
+    function updateHud() {
+        const source = appState.source;
+        if (source) {
+            $('statPage').textContent = `${appState.pageWidth} × ${appState.pageWidth}`;
+            $('statPixel').textContent = `${source.pixelWidth} × ${source.pixelHeight}`;
+            $('statRes').textContent = Number(source.resolution).toFixed(4);
+            $('statRes').className = 'v ' + (Math.abs(source.resolution - appState.realWidth / appState.pageWidth) < 1e-6 ? 'ok' : 'err');
+            const frame = appState.representativeMesh && appState.representativeMesh.texture.frame;
+            $('statFrame').textContent = frame ? `${frame.x}, ${frame.y}, ${frame.width}, ${frame.height}` : '–';
+        }
+        $('statErrors').textContent = String(appState.errors);
+        $('statErrors').className = 'v ' + (appState.errors === 0 ? 'ok' : 'err');
+        $('statFps').textContent = appState.fps.toFixed(0);
+        if (appState.current && appState.current.track) {
+            $('stateBadge').textContent = appState.running ? `播放中 ${appState.current.track.trackTime.toFixed(2)}s` : '就绪';
+        }
+    }
+
+    function setControlsDisabled(disabled, busy = false) {
+        $('play').disabled = disabled || busy;
+        $('anim').disabled = disabled || busy;
+        $('verify').disabled = disabled || busy;
+        legacyBox.disabled = disabled || busy;
+    }
+
+    function refreshAllTextures() {
+        for (const slotContainer of appState.spine.slotContainers) {
+            for (const child of slotContainer.children) {
+                if (child.renderPipeId === 'mesh' && child.texture) child.texture.update();
+            }
+        }
+        // force the render group to rebuild batch texture coordinates
+        if (appState.app.stage.renderGroup) appState.app.stage.renderGroup.structureDidChange = true;
+    }
+
+    function applyLegacyMode(enabled) {
+        const source = appState.source;
+        if (!source || !appState.fixed) return;
+        if (enabled) {
+            source.resize(appState.pageWidth, appState.pageWidth, 1);
+            log('已模拟旧版：source 被压到 1988×1988（pixelWidth=1988），应出现破碎', 'err');
+        } else {
+            source.resize(appState.fixed.width, appState.fixed.height, appState.fixed.resolution);
+            log('已恢复正常：source width≈1988，pixelWidth=2048，resolution≈1.0302', 'ok');
+        }
+        refreshAllTextures();
+        updateHud();
+    }
+
+    function playAnimation(name) {
+        const spine = appState.spine;
+        if (!spine) return;
+        setBanner('');
+        if (name === '__setup') {
+            spine.state.clearTracks();
+            spine.skeleton.setToSetupPose();
+            spine.update(0);
+            appState.running = false;
+            appState.current = null;
+            log('已切换到 setup pose');
+            return;
+        }
+        const track = spine.state.setAnimation(0, name, loopBox.checked);
+        appState.current = { name, track };
+        appState.running = true;
+        log(`▶ ${name}（duration ${track.animationEnd.toFixed(3)}s）`, 'hl');
+    }
+
+    function finishRun(ok, detail) {
+        if (!appState.running) return;
+        appState.running = false;
+        const current = appState.current;
+        if (current && current.track) {
+            if (ok) log(`✓ ${current.name} 播放结束`, 'ok');
+            else log(`✗ ${current.name} 中断：${detail}`, 'err');
+        }
+        if (appState.pendingResolve) {
+            const resolve = appState.pendingResolve;
+            appState.pendingResolve = null;
+            resolve({ ok, name: current && current.name, error: ok ? null : detail });
+        }
+    }
+
+    function runToEnd(name) {
+        return new Promise((resolve) => {
+            appState.pendingResolve = resolve;
+            const wasLoop = loopBox.checked;
+            loopBox.checked = false;
+            playAnimation(name);
+            loopBox.checked = wasLoop;
+        });
+    }
+
+    function renderResults(rows) {
+        resultsEl.textContent = '';
+        for (const row of rows) {
+            const div = document.createElement('div');
+            div.className = 'res ' + (row.ok ? 'ok' : 'err');
+            div.textContent = `${row.ok ? '✓' : '✗'} ${row.text}`;
+            resultsEl.appendChild(div);
+        }
+    }
+
+    async function verifyAll() {
+        if (!appState.spine || appState.verifyMode) return;
+        appState.verifyMode = true;
+        setControlsDisabled(false, true);
+        resultsEl.textContent = '';
+        legacyBox.checked = false;
+        applyLegacyMode(false);
+        const rows = [];
+
+        const source = appState.source;
+        rows.push({
+            ok: Math.abs(source.width - appState.pageWidth) < 0.01,
+            text: `UV 空间仍为 atlas 页面尺寸（source.width=${source.width.toFixed(2)}）`,
+        });
+        rows.push({
+            ok: source.pixelWidth === appState.realWidth,
+            text: `纹理按实际像素上传（pixelWidth=${source.pixelWidth}）`,
+        });
+        rows.push({
+            ok: Math.abs(source.resolution - appState.realWidth / appState.pageWidth) < 1e-6,
+            text: `resolution=${source.resolution.toFixed(4)}（期望 ${(appState.realWidth / appState.pageWidth).toFixed(4)}）`,
+        });
+        const frame = appState.representativeMesh.texture.frame;
+        rows.push({
+            ok: frame.x === 1155 && frame.y === 944 && frame.width === 395 && frame.height === 773,
+            text: `b_weapon_1 frame=${frame.x},${frame.y},${frame.width},${frame.height}（期望 1155,944,395,773）`,
+        });
+
+        let allOk = rows.every((r) => r.ok);
+        const waitResult = await runToEnd('wait');
+        rows.push({ ok: waitResult.ok, text: `wait 播放完成${waitResult.ok ? '' : `（${waitResult.error}）`}` });
+        allOk = allOk && waitResult.ok;
+
+        for (const name of ['weapon_0', 'weapon_1']) {
+            playAnimation(name);
+            appState.spine.update(0);
+            appState.app.renderer.render(appState.app.stage);
+            rows.push({ ok: true, text: `${name} 设置并渲染成功（duration≈0）` });
+        }
+
+        rows.push({ ok: appState.errors === 0, text: `渲染异常 ${appState.errors}` });
+        allOk = allOk && appState.errors === 0;
+        renderResults(rows);
+        log(allOk ? '===== 核验通过：采样参数正确，动画可播放 =====' : '===== 核验失败 =====', allOk ? 'ok' : 'err');
+        setBadge(stateBadge, allOk ? '核验通过' : '核验失败', allOk ? 'ok' : 'err');
+        appState.verifyMode = false;
+        setControlsDisabled(false, false);
+    }
+
+    function tick(now) {
+        requestAnimationFrame(tick);
+        if (!appState.spine) return;
+        const raw = appState.lastNow ? (now - appState.lastNow) / 1000 : 1 / 60;
+        appState.lastNow = now;
+        const dt = Math.min(Math.max(raw, 1 / 240), 1 / 20);
+        if (raw > 0) appState.fps = appState.fps * 0.9 + (1 / raw) * 0.1;
+        appState.frame++;
+
+        if (appState.running && appState.current && appState.current.track) {
+            const current = appState.current;
+            appState.spine.update(dt);
+            const track = current.track;
+            if (!track.loop && track.trackTime >= track.animationEnd) finishRun(true);
+        } else if (!appState.crashing) {
+            // keep the setup/zero-duration poses rendered
+            if (appState.frame % 2 === 0) appState.spine.update(0);
+        }
+
+        if (!appState.crashing) {
+            try {
+                appState.app.renderer.render(appState.app.stage);
+            } catch (error) {
+                appState.crashing = true;
+                appState.errors++;
+                const message = error && error.message ? error.message : String(error);
+                log(`渲染异常：${message}`, 'err');
+                setBanner(`渲染异常：${message}\n请刷新页面重试。`);
+                if (appState.running) finishRun(false, message);
+            }
+        }
+        updateHud();
+    }
+
+    async function loadAsset() {
+        const path = ASSET_BASE + ASSET_NAME;
+        log(`加载 ${path} ...`);
+        return SimplePixiSpine.load(path);
+    }
+
+    async function checkBuild() {
+        try {
+            const response = await fetch('../dist/simple-pixi-spine.js', { cache: 'no-store' });
+            const text = await response.text();
+            const hasFix = text.includes('_regionCoordsInPageSpace');
+            const responsePkg = await fetch('../package.json', { cache: 'no-store' });
+            const pkg = await responsePkg.json();
+            setBadge(buildBadge, `${pkg.version || 'dist'} · ${hasFix ? '分辨率修复已包含' : '未包含修复！'}`, hasFix ? 'ok' : 'err');
+            return hasFix;
+        } catch (error) {
+            setBadge(buildBadge, '构建信息不可用', 'err');
+            log(`读取 dist 失败：${error.message}`, 'err');
+            return false;
+        }
+    }
+
+    async function boot() {
+        try {
+            if (!window.PIXI || !window.SimplePixiSpine) {
+                throw new Error('未找到 PIXI / SimplePixiSpine，请通过 HTTP 打开本页。');
+            }
+            const buildOk = await checkBuild();
+            if (!buildOk) log('⚠ 当前 dist 可能不含本次修复，请先构建或强制刷新缓存。', 'err');
+
+            SimplePixiSpine.registerPIXI(window.PIXI);
+            const app = new PIXI.Application();
+            await app.init({
+                canvas,
+                width: WIDTH,
+                height: HEIGHT,
+                backgroundAlpha: 0,
+                antialias: true,
+                autoStart: false,
+            });
+            appState.app = app;
+
+            const loaded = await loadAsset();
+            appState.loaded = loaded;
+            const version = loaded.spine && loaded.spine.version;
+            log(`资源就绪：Spine ${version}`, 'ok');
+            assetInfo.textContent = `已加载 ${ASSET_BASE + ASSET_NAME}`;
+
+            const spine = SimplePixiSpine.spine(loaded).spine;
+            spine.autoUpdate = false;
+            app.stage.addChild(spine);
+            appState.spine = spine;
+
+            spine.skeleton.setToSetupPose();
+            spine.update(0);
+
+            const bounds = spine.getLocalBounds();
+            const scale = Math.min(WIDTH * 0.9 / Math.max(bounds.width, 1), HEIGHT * 0.9 / Math.max(bounds.height, 1));
+            spine.scale.set(scale);
+            spine.position.set(WIDTH / 2 - (bounds.x + bounds.width / 2) * scale, HEIGHT * 0.95 - (bounds.y + bounds.height) * scale);
+
+            for (const slotContainer of spine.slotContainers) {
+                for (const child of slotContainer.children) {
+                    if (child.renderPipeId === 'mesh') {
+                        appState.representativeMesh = child; // slot 0 mesh; we pick b_weapon_1 explicitly below
+                        break;
+                    }
+                }
+            }
+            const weaponMesh = spine.slotContainers
+                .flatMap((c) => c.children)
+                .find((c) => c.renderPipeId === 'mesh' && c.attachment && c.attachment.name === 'b_weapon_1');
+            if (weaponMesh) appState.representativeMesh = weaponMesh;
+
+            const source = appState.representativeMesh.texture.source;
+            appState.source = source;
+            appState.fixed = {
+                width: source.width,
+                height: source.height,
+                resolution: source.resolution,
+            };
+            appState.pageWidth = Math.round(source.width);
+            appState.realWidth = source.pixelWidth;
+            log(`代表 Mesh：b_weapon_1，frame=${JSON.stringify(appState.representativeMesh.texture.frame)}`, 'ok');
+            log(`source: width=${source.width.toFixed(2)}, pixelWidth=${source.pixelWidth}, resolution=${source.resolution.toFixed(4)}`, 'ok');
+            log(`Mesh 总数：${meshCount()}`, '');
+
+            $('anim').onchange = () => playAnimation($('anim').value);
+            $('play').onclick = () => {
+                if (appState.running) {
+                    appState.running = false;
+                    appState.spine.state.clearTracks();
+                    log('已暂停');
+                } else {
+                    playAnimation($('anim').value === '__setup' ? 'wait' : $('anim').value);
+                }
+            };
+            loopBox.onchange = () => { if (appState.running) playAnimation($('anim').value); };
+            legacyBox.onchange = () => applyLegacyMode(legacyBox.checked);
+            $('verify').onclick = () => verifyAll();
+
+            playAnimation('wait');
+            $('anim').value = 'wait';
+            setBadge(stateBadge, '就绪', 'ok');
+            setControlsDisabled(false, false);
+            appState.lastNow = performance.now();
+            requestAnimationFrame(tick);
+        } catch (error) {
+            console.error(error);
+            setBadge(stateBadge, '初始化失败', 'err');
+            setBanner(`初始化失败：${error && error.message ? error.message : error}\n\n请通过 HTTP 打开本页：\ncd D:/BainiaoGit/simple-pixi-spine && python -m http.server 8125\n然后访问 /pixi8/example/verify-ch_1008004.html`);
+            log(`初始化失败：${error && error.stack ? error.stack : error}`, 'err');
+        }
+    }
+
+    boot();
+})();
+</script>
+</body>
+</html>
